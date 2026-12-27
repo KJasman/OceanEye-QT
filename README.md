@@ -12,11 +12,22 @@ git clone --recurse-submodules https://github.com/OceanEye-Project/OceanEye-QT.g
 cd OceanEye-QT
 # already cloned without submodules? run: git submodule update --init --recursive
 
+# Linux: configure, build and test in one step (see CMakePresets.json)
+cmake --workflow --preset linux-release
+./build/linux-release/OceanEye
+
+# or step by step
+cmake --preset linux-debug
+cmake --build --preset linux-debug
+ctest --preset linux-debug
+
+# without presets (any platform)
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-ctest --test-dir build --output-on-failure   # optional: run the test suite
-./build/OceanEye
+ctest --test-dir build --output-on-failure
 ```
+
+Run `cmake --list-presets=all` to see the available presets. Put machine-specific settings in a `CMakeUserPresets.json` (git-ignored) that inherits from them.
 
 On Windows, set `-DOCEANEYE_OPENCV_ROOT=<path to your OpenCV build>` if OpenCV is not in `C:/opencv/build`, and `-DCPACK_IFW_ROOT=<Qt Installer Framework path>` to build the installer. Pass `-DOCEANEYE_BUILD_TESTS=OFF` to skip the tests.
 
@@ -118,6 +129,9 @@ cmake --build build --target OceanEye
 ```bash
 open build/OceanEye.app
 ```
+
+Similar steps to be followed for Linux.
+
 
 #### Windows
 Instructions coming soon!
