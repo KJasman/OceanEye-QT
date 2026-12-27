@@ -3,6 +3,23 @@
 ### SOLIDS Lab, UVic
 OceanEye is a C++ desktop application built with Qt for computer aided image annotation.
 
+## Building from Source
+
+Requirements: CMake 3.16+, a C++17 compiler, Qt 6 (Widgets, Concurrent, Test) and OpenCV 4 or 5 (core, imgproc, imgcodecs, videoio, dnn).
+
+```sh
+git clone --recurse-submodules https://github.com/OceanEye-Project/OceanEye-QT.git
+cd OceanEye-QT
+# already cloned without submodules? run: git submodule update --init --recursive
+
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure   # optional: run the test suite
+./build/OceanEye
+```
+
+On Windows, set `-DOCEANEYE_OPENCV_ROOT=<path to your OpenCV build>` if OpenCV is not in `C:/opencv/build`, and `-DCPACK_IFW_ROOT=<Qt Installer Framework path>` to build the installer. Pass `-DOCEANEYE_BUILD_TESTS=OFF` to skip the tests.
+
 ## User Guide
 
 ### Installation & Setup

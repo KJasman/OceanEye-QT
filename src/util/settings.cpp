@@ -85,21 +85,19 @@ bool readSettings(QIODevice& device, QSettings::SettingsMap& map) {
 }
 
 static void writeValue(const QVariant& var, YAML::Emitter& out) {
-    // this code is deprecated
-
-    switch (var.type()) {
-    case QVariant::Invalid: {
+    switch (var.typeId()) {
+    case QMetaType::UnknownType: {
         out << YAML::Null;
         break;
     }
-    case QVariant::KeySequence: {
+    case QMetaType::QKeySequence: {
         QKeySequence kseq = var.value<QKeySequence>();
 
         out << kseq.toString(QKeySequence::PortableText).toUtf8().constData();
 
         break;
     }
-    case QVariant::List: {
+    case QMetaType::QVariantList: {
         out << YAML::LocalTag("QVariantList") << YAML::BeginSeq;
 
         QVariantList list = var.value<QVariantList>();
@@ -110,7 +108,7 @@ static void writeValue(const QVariant& var, YAML::Emitter& out) {
 
         break;
     }
-    case QVariant::Map: {
+    case QMetaType::QVariantMap: {
         out << YAML::LocalTag("QVariantMap") << YAML::BeginMap;
 
         QVariantMap map = var.value<QVariantMap>();
@@ -123,11 +121,6 @@ static void writeValue(const QVariant& var, YAML::Emitter& out) {
 
         out << YAML::EndMap;
 
-        break;
-    }
-    case QVariant::UserType: {
-        int utype = var.userType();
-        out << var.toString().toUtf8().constData();
         break;
     }
     default: {

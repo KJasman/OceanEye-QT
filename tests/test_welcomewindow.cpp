@@ -1,17 +1,32 @@
-// Executable command: ./build/OceanEyeWelcomeWindowTest.app/Contents/MacOS/OceanEyeWelcomeWindowTest
 #include <QtTest/QtTest>
-#include "../src/core/welcomewindow.h"
+#include "core/welcomewindow.h"
+#include "testenv.h"
 
 class WelcomeWindowTest : public QObject
 {
     Q_OBJECT
 
+private:
+    QTemporaryDir settingsDir;
+    QTemporaryDir projectDir;
+
 private slots:
+    void initTestCase();
+    void init();
     void testConstructor();
-    void testLoadProjectPaths();
     void testSaveProjectPaths();
+    void testLoadProjectPaths();
     void testLoadProjectFromPath();
 };
+
+void WelcomeWindowTest::initTestCase() {
+    setUpIsolatedSettings(settingsDir);
+    QVERIFY(projectDir.isValid());
+}
+
+void WelcomeWindowTest::init() {
+    clearProjectList();
+}
 
 void WelcomeWindowTest::testConstructor() {
     std::shared_ptr<Project> project;
@@ -21,40 +36,6 @@ void WelcomeWindowTest::testConstructor() {
     QVERIFY(welcomeWindow.getCurrentProject() == project);
 }
 
-void WelcomeWindowTest::testLoadProjectPaths() {
-    std::shared_ptr<Project> project;
-    WelcomeWindow welcomeWindow(project);
-
-    // Clear project paths and save settings
-    QSettings settings("oceaneye", "oceaneye");
-    settings.beginGroup("projects");
-    settings.remove("");
-    settings.endGroup();
-
-    welcomeWindow.loadProjectPaths();
-    QCOMPARE(welcomeWindow.getProjects().size(), 0);
-
-    // Add a project path and save settings
-    settings.beginGroup("projects");
-    settings.setValue("path", "test_path");
-    settings.endGroup();
-
-    welcomeWindow.loadProjectFromPath("test_path");
-    welcomeWindow.loadProjectPaths();
-
-    // Clear project paths and save settings
-    QCOMPARE(welcomeWindow.getProjects().size(), 1);
-    QCOMPARE(welcomeWindow.getProjects()[0], QString("test_path"));
-
-    // Clear project paths and save settings again after verification
-    settings.beginGroup("projects");
-    settings.remove("");
-    settings.endGroup();
-
-    welcomeWindow.loadProjectPaths();
-    QCOMPARE(welcomeWindow.getProjects().size(), 0);
-}
-
 void WelcomeWindowTest::testSaveProjectPaths() {
     std::shared_ptr<Project> project;
     WelcomeWindow welcomeWindow(project);
@@ -62,14 +43,33 @@ void WelcomeWindowTest::testSaveProjectPaths() {
     welcomeWindow.projects = {"test_path1", "test_path2"};
     welcomeWindow.saveProjectPaths();
 
-    QSettings settings("oceaneye", "oceaneye");
-    settings.beginReadArray("projects");
-
+    QSettings settings {QSettings::Scope::UserScope};
+    QCOMPARE(settings.beginReadArray("projects"), 2);
+    settings.setArrayIndex(0);
     QCOMPARE(settings.value("path").toString(), QString("test_path1"));
-    settings.setArrayIndex(1); // Move to the next item in the array
+    settings.setArrayIndex(1);
     QCOMPARE(settings.value("path").toString(), QString("test_path2"));
-
     settings.endArray();
+}
+
+void WelcomeWindowTest::testLoadProjectPaths() {
+    std::shared_ptr<Project> project;
+    WelcomeWindow welcomeWindow(project);
+
+    welcomeWindow.loadProjectPaths();
+    QCOMPARE(welcomeWindow.getProjects().size(), size_t(0));
+
+    welcomeWindow.projects = {"older_project", "newer_project"};
+    welcomeWindow.saveProjectPaths();
+    welcomeWindow.loadProjectPaths();
+
+    // The list is shown most recently opened first.
+    const std::vector<QString> expected {"newer_project", "older_project"};
+    QCOMPARE(welcomeWindow.getProjects(), expected);
+
+    clearProjectList();
+    welcomeWindow.loadProjectPaths();
+    QCOMPARE(welcomeWindow.getProjects().size(), size_t(0));
 }
 
 void WelcomeWindowTest::testLoadProjectFromPath() {
@@ -78,14 +78,19 @@ void WelcomeWindowTest::testLoadProjectFromPath() {
 
     QSignalSpy spy(&welcomeWindow, &WelcomeWindow::projectOpened);
 
-    welcomeWindow.loadProjectFromPath("test_project_path");
+    welcomeWindow.loadProjectFromPath(projectDir.path());
 
     QVERIFY(welcomeWindow.getCurrentProject() != nullptr);
-    QCOMPARE(welcomeWindow.getCurrentProject()->projectPath, QString("test_project_path"));
+    QCOMPARE(welcomeWindow.getCurrentProject()->projectPath, projectDir.path());
+    QCOMPARE(spy.count(), 1);
 
-    QVERIFY(spy.count() == 1); // Ensure the signal is emitted
+    // Opening a project records it in the recent-projects list.
+    QSettings settings {QSettings::Scope::UserScope};
+    QCOMPARE(settings.beginReadArray("projects"), 1);
+    settings.setArrayIndex(0);
+    QCOMPARE(settings.value("path").toString(), projectDir.path());
+    settings.endArray();
 }
 
-// Register the test class
 QTEST_MAIN(WelcomeWindowTest)
 #include "test_welcomewindow.moc"

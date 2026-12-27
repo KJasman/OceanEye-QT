@@ -47,13 +47,15 @@ WelcomeWindow::WelcomeWindow(std::shared_ptr<Project>& currentProject, QWidget *
     ui->settingsPage->layout()->addItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Expanding));
 
     QFile aboutFile(":about.md");
-    aboutFile.open(QFile::ReadOnly);
+    if (!aboutFile.open(QFile::ReadOnly))
+        qWarning() << "Could not open resource" << aboutFile.fileName();
     QString aboutText = QLatin1String(aboutFile.readAll());
 
     ui->aboutText->setText(aboutText);
 
     QFile licenceFile(":licence.txt");
-    licenceFile.open(QFile::ReadOnly);
+    if (!licenceFile.open(QFile::ReadOnly))
+        qWarning() << "Could not open resource" << licenceFile.fileName();
     QString licenceText = QLatin1String(licenceFile.readAll());
 
     ui->licenceText->setText(licenceText);

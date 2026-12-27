@@ -1,6 +1,7 @@
 #include "yolov8.h"
-#include <qDebug>
+#include <QDebug>
 #include <QString>
+#include <opencv2/core/cuda.hpp>
 
 
 std::string scanUntil(std::ifstream &inputFile, const char pattern, int& i, int length, const std::function <bool (char)>& f) {
@@ -236,12 +237,24 @@ void YOLOv8::loadOnnxNetwork() {
         return;
     }
 
-    if (cudaEnabled) {
-        qInfo() << "Running on CUDA";
+    // getCudaEnabledDeviceCount() returns 0 when OpenCV was built without
+    // CUDA, and -1 when the driver is missing or incompatible.
+    int cudaDevices = 0;
+    try {
+        cudaDevices = cv::cuda::getCudaEnabledDeviceCount();
+    } catch (const cv::Exception &e) {
+        qWarning() << "CUDA device query failed:" << e.what();
+    }
+
+    if (cudaEnabled && cudaDevices > 0) {
+        cv::cuda::DeviceInfo device;
+        qInfo() << "Running on CUDA device:" << device.name();
 
         net.setPreferableBackend(cv::dnn::DNN_BACKEND_CUDA);
         net.setPreferableTarget(cv::dnn::DNN_TARGET_CUDA);
     } else {
+        if (cudaEnabled)
+            qWarning() << "CUDA requested but unavailable (OpenCV CUDA devices:" << cudaDevices << "); falling back to CPU";
         qInfo() << "Running on CPU";
         net.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
         net.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);

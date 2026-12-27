@@ -1,18 +1,28 @@
-// Executable command: ./build/OceanEyeMainWindowTest.app/Contents/MacOS/OceanEyeMainWindowTest
 #include <QtTest/QtTest>
-#include "../src/core/mainwindow.h"
-#include "../src/core/welcomewindow.h"
+#include "core/mainwindow.h"
+#include "core/welcomewindow.h"
+#include "testenv.h"
+
+// Paths to the read-only fixtures, supplied by tests/CMakeLists.txt.
+#ifndef OCEANEYE_TEST_MODEL
+#error "OCEANEYE_TEST_MODEL must be defined"
+#endif
+#ifndef OCEANEYE_TEST_VIDEO
+#error "OCEANEYE_TEST_VIDEO must be defined"
+#endif
 
 class MainWindowTest : public QObject
 {
     Q_OBJECT
 
 private:
+    QTemporaryDir settingsDir;
+    std::unique_ptr<QTemporaryDir> projectDir;
     std::shared_ptr<Project> project;
-    MainWindow* mainWindow;
-    void emptyTestProject();    
+    std::unique_ptr<MainWindow> mainWindow;
 
 private slots:
+    void initTestCase();
     void init();
     void cleanup();
     void testConstructor();
@@ -20,40 +30,26 @@ private slots:
     void testFilterDeadVideo();
 };
 
+void MainWindowTest::initTestCase() {
+    setUpIsolatedSettings(settingsDir);
+}
+
 void MainWindowTest::init() {
+    // Every test gets a fresh, empty project directory.
+    projectDir = std::make_unique<QTemporaryDir>();
+    QVERIFY(projectDir->isValid());
+
     WelcomeWindow welcomeWindow(project);
-    welcomeWindow.loadProjectFromPath("test_project");
+    welcomeWindow.loadProjectFromPath(projectDir->path());
+    QVERIFY(project != nullptr);
 
-    // Remove all files inside of test_project
-    QDir testDir("test_project");
-    if (!testDir.exists()) {
-        qWarning() << "Directory does not exist.";
-        return;
-    }
-
-    // List all files in the directory
-    QStringList files = testDir.entryList(QDir::Files);
-
-    // Iterate through the list and remove each file
-    for (const QString &fileName : files) {
-        if (testDir.remove(fileName)) {
-            qDebug() << "Removed file:" << fileName;
-        } else {
-            qWarning() << "Failed to remove file:" << fileName;
-        }
-    }
-
-    if (testDir.remove(".oceaneye.ini")) {
-        qDebug() << "Removed file:" << ".oceaneye.ini";
-    } else {
-        qWarning() << "Failed to remove file:" << ".oceaneye.ini";
-    }
-    mainWindow = new MainWindow(project);
+    mainWindow = std::make_unique<MainWindow>(project);
 }
 
 void MainWindowTest::cleanup() {
-    delete mainWindow;
-    mainWindow = nullptr;
+    mainWindow.reset();
+    project.reset();
+    projectDir.reset();
 }
 
 void MainWindowTest::testConstructor() {
@@ -61,33 +57,34 @@ void MainWindowTest::testConstructor() {
     QVERIFY(mainWindow->currentProject == project);
 }
 
-void MainWindowTest::testLoadModel()
-{
+void MainWindowTest::testLoadModel() {
+    QVERIFY(!project->isModelLoaded());
+
+    mainWindow->loadModel(OCEANEYE_TEST_MODEL);
+
+    QVERIFY(project->isModelLoaded());
+    QVERIFY(project->model->loaded);
+    QCOMPARE(project->settings.value("Model Path").toString(), QString(OCEANEYE_TEST_MODEL));
 }
 
 void MainWindowTest::testFilterDeadVideo() {
-    emptyTestProject();
-    mainWindow->loadModel("../models/large_model.onnx");
+    mainWindow->loadModel(OCEANEYE_TEST_MODEL);
+    QVERIFY(project->isModelLoaded());
 
-    mainWindow->addMedia({"OceanEyeVid.mov"});
-    
-    mainWindow->currentProject->settings.setValue("Automatically Filter Dead Video", true);
-    
-    QSignalSpy spy(mainWindow, &MainWindow::doneSlicing);
-    spy.wait(8000);
+    // Must be set before slicing starts: the slicer reads it per frame.
+    project->settings.setValue("Automatically Filter Dead Video", true);
 
-    // Check the media size
-    qDebug() << "MEDIA SIZE = " << mainWindow->currentProject->media.size();
-    QVERIFY(mainWindow->currentProject->media.size() == 13);
+    QSignalSpy spy(&mainWindow->videoSlicer, &VideoSlicer::doneSlicing);
+    QVERIFY(spy.isValid());
+
+    mainWindow->addMedia({OCEANEYE_TEST_VIDEO});
+
+    QVERIFY2(spy.wait(120000), "video slicing did not finish within 120 s");
+
+    // Only frames with at least one detection are kept.
+    qInfo() << "Frames kept after filtering:" << project->media.size();
+    QCOMPARE(project->media.size(), qsizetype(13));
 }
 
-void MainWindowTest::emptyTestProject() {
-}
-
-void testLoadModel(){
-    
-}
-
-// Register the test class
 QTEST_MAIN(MainWindowTest)
 #include "test_mainwindow.moc"

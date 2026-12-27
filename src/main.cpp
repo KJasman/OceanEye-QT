@@ -39,7 +39,8 @@ int main(int argc, char *argv[])
 
     // can be changed to light theme just by replacing "dark" with "light"
     QFile file(":styles.qss");
-    file.open(QFile::ReadOnly);
+    if (!file.open(QFile::ReadOnly))
+        qWarning() << "Could not open stylesheet" << file.fileName();
     QString styleSheet = QLatin1String(file.readAll());
 
     app.setStyleSheet(styleSheet);
